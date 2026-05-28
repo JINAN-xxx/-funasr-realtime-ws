@@ -1,0 +1,2 @@
+"""FunASR WebSocket service package."""
+

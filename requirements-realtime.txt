@@ -1,0 +1,39 @@
+# Core ASR runtime
+funasr==1.3.7
+torch>=2.2
+numpy<2
+scipy
+soundfile
+librosa
+
+# Model download / model components
+modelscope
+huggingface-hub
+transformers
+tokenizers
+safetensors
+sentencepiece
+tiktoken
+
+# FunASR support dependencies
+hydra-core
+omegaconf
+kaldiio
+jieba
+jaconv
+jamo
+editdistance
+torch-complex
+tensorboardX
+oss2
+umap-learn
+PyYAML
+requests
+tqdm
+regex
+importlib-metadata
+
+# WebSocket service and clients
+fastapi
+uvicorn
+websockets>=10

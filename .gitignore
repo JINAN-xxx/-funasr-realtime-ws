@@ -1,0 +1,24 @@
+# Local model weights and downloaded model files
+FunAudioLLM/
+vocotype-cli-master/
+
+# Runtime audio captures
+recordings/
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.wav
+
+# Editor/system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
