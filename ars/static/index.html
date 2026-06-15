@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FunASR WebSocket 语音识别</title>
+  <title>会议实时转写</title>
   <style>
     :root {
       color-scheme: light;
@@ -360,7 +360,7 @@
 
     textarea {
       width: 100%;
-      min-height: 244px;
+      min-height: 170px;
       resize: vertical;
       border: 1px solid var(--line);
       border-radius: 8px;
@@ -374,6 +374,70 @@
     textarea:focus {
       border-color: var(--primary);
       box-shadow: 0 0 0 3px rgba(29, 95, 214, 0.10);
+    }
+
+    .caption-list {
+      display: grid;
+      gap: 10px;
+      min-height: 250px;
+      max-height: 440px;
+      overflow: auto;
+      padding: 2px 2px 4px;
+    }
+
+    .caption-item {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px;
+      align-items: start;
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      padding: 12px;
+      background: #ffffff;
+    }
+
+    .speaker-pill {
+      min-width: 38px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      background: #e8f4f2;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .caption-body {
+      min-width: 0;
+    }
+
+    .caption-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .caption-text {
+      color: var(--text);
+      font-size: 17px;
+      line-height: 1.55;
+      word-break: break-word;
+    }
+
+    .empty-state {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 250px;
+      border: 1px dashed var(--line);
+      border-radius: 8px;
+      color: var(--muted);
+      background: var(--surface-soft);
+      font-size: 14px;
     }
 
     .raw-panel {
@@ -410,6 +474,50 @@
       line-height: 1.5;
       white-space: pre-wrap;
       word-break: break-word;
+    }
+
+    .summary-box {
+      display: grid;
+      gap: 12px;
+      border-radius: 8px;
+      background: var(--surface-soft);
+      padding: 12px;
+      min-height: 72px;
+      color: var(--muted-strong);
+      line-height: 1.55;
+    }
+
+    .summary-section {
+      display: grid;
+      gap: 6px;
+    }
+
+    .summary-section strong {
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .summary-list {
+      display: grid;
+      gap: 5px;
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .summary-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .summary-tag {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 8px;
+      background: #ffffff;
+      color: var(--muted-strong);
+      font-size: 12px;
+      font-weight: 650;
     }
 
     .log-panel {
@@ -505,8 +613,8 @@
           <span></span>
         </div>
         <div>
-          <h1>FunASR 语音识别</h1>
-          <p class="subtitle">本地 WebSocket 识别服务</p>
+          <h1>会议实时转写</h1>
+          <p class="subtitle">单音频流 · FunASR Realtime WS</p>
         </div>
       </div>
       <div id="status" class="status" role="status" aria-live="polite">
@@ -522,7 +630,7 @@
             <p class="eyebrow">连接</p>
             <h2>录音控制</h2>
           </div>
-          <span class="mode-badge">Session</span>
+          <span id="modeBadge" class="mode-badge">Realtime</span>
         </div>
 
         <div class="field">
@@ -562,8 +670,12 @@
             <b id="sentAudio">0.0s</b>
           </div>
           <div class="stat">
-            <span>结果段数</span>
+            <span>字幕段数</span>
             <b id="resultCount">0</b>
+          </div>
+          <div class="stat">
+            <span>最新延迟</span>
+            <b id="latency">0.0s</b>
           </div>
           <div class="stat">
             <span>采样率</span>
@@ -576,11 +688,23 @@
         <div class="panel-header">
           <div>
             <p class="eyebrow">转写</p>
-            <h2>识别结果</h2>
+            <h2>实时字幕</h2>
           </div>
         </div>
 
-        <textarea id="transcript" placeholder="识别文本将在这里显示。"></textarea>
+        <div id="captionList" class="caption-list" aria-live="polite">
+          <div class="empty-state">等待语音输入。</div>
+        </div>
+
+        <div class="raw-panel">
+          <div class="mini-title">完整转写 <span>Transcript</span></div>
+          <textarea id="transcript" placeholder="完整转写将在这里累积。"></textarea>
+        </div>
+
+        <div class="raw-panel">
+          <div class="mini-title">会议纪要 <span>Minutes</span></div>
+          <div id="summaryBox" class="summary-box">暂无会议纪要。</div>
+        </div>
 
         <div class="raw-panel">
           <div class="mini-title">原始输出 <span>Raw</span></div>
@@ -614,7 +738,11 @@
     const elapsedEl = document.getElementById("elapsed");
     const sentAudioEl = document.getElementById("sentAudio");
     const resultCountEl = document.getElementById("resultCount");
+    const latencyEl = document.getElementById("latency");
+    const modeBadgeEl = document.getElementById("modeBadge");
+    const captionListEl = document.getElementById("captionList");
     const transcriptEl = document.getElementById("transcript");
+    const summaryBoxEl = document.getElementById("summaryBox");
     const rawTextEl = document.getElementById("rawText");
     const logEl = document.getElementById("log");
 
@@ -629,6 +757,7 @@
     let pendingSampleCount = 0;
     let sentSamples = 0;
     let resultCount = 0;
+    let captions = [];
     let stopping = false;
 
     wsUrlEl.value = defaultWebSocketUrl();
@@ -827,7 +956,8 @@
       }
 
       if (payload.type === "ready") {
-        addLog(`服务端已就绪：${payload.split_mode || "unknown"} 模式`);
+        modeBadgeEl.textContent = payload.realtime ? "Realtime" : "Session";
+        addLog(`服务端已就绪：${payload.split_mode || "unknown"} 模式${payload.final_diarization ? "，停止后校准说话人" : ""}`);
         return;
       }
       if (payload.type === "configured") {
@@ -835,11 +965,26 @@
         return;
       }
       if (payload.type === "result") {
-        resultCount += 1;
+        const segments = getPayloadSegments(payload);
+        if (payload.replace) {
+          captions = [];
+          resultCount = 0;
+        }
+        resultCount += segments.length;
         resultCountEl.textContent = String(resultCount);
+        latencyEl.textContent = `${Number(payload.latency_seconds || 0).toFixed(1)}s`;
+        for (const segment of segments) {
+          upsertCaption(segment);
+        }
         transcriptEl.value = payload.transcript || payload.text || "";
         rawTextEl.textContent = payload.raw_text || "无原始文本";
-        addLog(`结果 #${payload.seq}，音频 ${payload.audio_seconds}s，耗时 ${payload.latency_seconds}s`);
+        const passName = payload.final_pass ? "最终分离" : "实时字幕";
+        addLog(`${passName} #${payload.seq}，${formatTime(payload.start)}-${formatTime(payload.end)}，${segments.length} 段，耗时 ${payload.latency_seconds}s`);
+        return;
+      }
+      if (payload.type === "summary") {
+        renderSummary(payload.summary || {});
+        addLog(`会议纪要已生成，耗时 ${payload.latency_seconds || 0}s`);
         return;
       }
       if (payload.type === "warning") {
@@ -903,13 +1048,18 @@
       pendingSampleCount = 0;
       sentSamples = 0;
       resultCount = 0;
+      captions = [];
       stopping = false;
+      captionListEl.innerHTML = '<div class="empty-state">等待语音输入。</div>';
       transcriptEl.value = "";
+      summaryBoxEl.textContent = "暂无会议纪要。";
       rawTextEl.textContent = "暂无原始文本。";
       logEl.innerHTML = "";
       elapsedEl.textContent = "0.0s";
       sentAudioEl.textContent = "0.0s";
       resultCountEl.textContent = "0";
+      latencyEl.textContent = "0.0s";
+      modeBadgeEl.textContent = "Realtime";
       meterBarEl.style.width = "0%";
       levelTextEl.textContent = "-120.0 dBFS";
     }
@@ -947,6 +1097,161 @@
       const time = new Date().toLocaleTimeString();
       item.textContent = `[${time}] ${message}`;
       logEl.prepend(item);
+    }
+
+    function getPayloadSegments(payload) {
+      if (Array.isArray(payload.segments) && payload.segments.length) {
+        return payload.segments;
+      }
+      return [payload.segment || payload];
+    }
+
+    function upsertCaption(segment) {
+      const id = segment.id || segment.seq || resultCount;
+      const caption = {
+        id,
+        speaker: segment.speaker || "S1",
+        text: segment.text || "",
+        start: Number(segment.start || 0),
+        end: Number(segment.end || 0),
+        partial: Boolean(segment.partial),
+        stable: segment.stable !== false
+      };
+      const index = captions.findIndex((item) => item.id === id);
+      if (index >= 0) {
+        captions[index] = caption;
+      } else {
+        captions.push(caption);
+      }
+      renderCaptions();
+    }
+
+    function renderCaptions() {
+      captionListEl.innerHTML = "";
+      if (!captions.length) {
+        captionListEl.innerHTML = '<div class="empty-state">等待语音输入。</div>';
+        return;
+      }
+      for (const caption of captions.slice(-80)) {
+        const item = document.createElement("div");
+        item.className = "caption-item";
+
+        const speaker = document.createElement("div");
+        speaker.className = "speaker-pill";
+        speaker.textContent = caption.speaker;
+
+        const body = document.createElement("div");
+        body.className = "caption-body";
+
+        const meta = document.createElement("div");
+        meta.className = "caption-meta";
+        meta.textContent = `${formatTime(caption.start)} - ${formatTime(caption.end)} · ${caption.stable ? "稳定" : "更新中"}`;
+
+        const text = document.createElement("div");
+        text.className = "caption-text";
+        text.textContent = caption.text || "……";
+
+        body.append(meta, text);
+        item.append(speaker, body);
+        captionListEl.append(item);
+      }
+      captionListEl.scrollTop = captionListEl.scrollHeight;
+    }
+
+    function renderSummary(summary) {
+      summaryBoxEl.innerHTML = "";
+      const sections = [
+        { title: "概览", kind: "text", value: summary.summary },
+        { title: "决议", kind: "list", value: summary.decisions },
+        { title: "待办", kind: "actions", value: summary.action_items },
+        { title: "风险", kind: "list", value: summary.risks },
+        { title: "问题", kind: "list", value: summary.open_questions },
+        { title: "关键词", kind: "tags", value: summary.keywords }
+      ];
+
+      let hasContent = false;
+      for (const section of sections) {
+        const node = buildSummarySection(section);
+        if (node) {
+          hasContent = true;
+          summaryBoxEl.append(node);
+        }
+      }
+
+      if (!hasContent) {
+        summaryBoxEl.textContent = "暂无会议纪要。";
+      }
+    }
+
+    function buildSummarySection(section) {
+      if (section.kind === "text") {
+        const text = String(section.value || "").trim();
+        if (!text) {
+          return null;
+        }
+        const wrap = createSummaryWrap(section.title);
+        const body = document.createElement("div");
+        body.textContent = text;
+        wrap.append(body);
+        return wrap;
+      }
+
+      if (section.kind === "tags") {
+        const items = Array.isArray(section.value) ? section.value.filter(Boolean) : [];
+        if (!items.length) {
+          return null;
+        }
+        const wrap = createSummaryWrap(section.title);
+        const tags = document.createElement("div");
+        tags.className = "summary-tags";
+        for (const item of items) {
+          const tag = document.createElement("span");
+          tag.className = "summary-tag";
+          tag.textContent = String(item);
+          tags.append(tag);
+        }
+        wrap.append(tags);
+        return wrap;
+      }
+
+      const items = Array.isArray(section.value) ? section.value.filter(Boolean) : [];
+      if (!items.length) {
+        return null;
+      }
+      const wrap = createSummaryWrap(section.title);
+      const list = document.createElement("ul");
+      list.className = "summary-list";
+      for (const item of items) {
+        const li = document.createElement("li");
+        if (section.kind === "actions" && typeof item === "object") {
+          const owner = item.owner ? `${item.owner}：` : "";
+          const due = item.due ? `（${item.due}）` : "";
+          li.textContent = `${owner}${item.task || ""}${due}`;
+        } else {
+          li.textContent = String(item);
+        }
+        list.append(li);
+      }
+      wrap.append(list);
+      return wrap;
+    }
+
+    function createSummaryWrap(title) {
+      const wrap = document.createElement("div");
+      wrap.className = "summary-section";
+      const label = document.createElement("strong");
+      label.textContent = title;
+      wrap.append(label);
+      return wrap;
+    }
+
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) {
+        return "00:00.0";
+      }
+      const minutes = Math.floor(seconds / 60);
+      const rest = seconds - minutes * 60;
+      return `${String(minutes).padStart(2, "0")}:${rest.toFixed(1).padStart(4, "0")}`;
     }
   </script>
 </body>
